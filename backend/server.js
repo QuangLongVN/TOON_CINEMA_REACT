@@ -28,7 +28,7 @@ app.use(cors({
         "https://toon-cinema.vercel.app",
         "https://toon-cinema-react.vercel.app"
     ],
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
 }));
 

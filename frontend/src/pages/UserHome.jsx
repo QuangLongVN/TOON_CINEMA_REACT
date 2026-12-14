@@ -12,7 +12,10 @@ import {
     ShieldCheck,
     Sparkles,
     LogIn,
-    LogOut
+    LogOut,
+    ChevronDown,
+    UserRound,
+    LockKeyhole
 } from "lucide-react";
 import {
     movieAPI,
@@ -21,6 +24,8 @@ import {
     productAPI,
     ticketAPI
 } from "../services/api";
+
+const accountMenuButtonStyle = { width: "100%", display: "flex", alignItems: "center", gap: 9, border: 0, background: "white", padding: "10px 9px", borderRadius: 8, textAlign: "left", cursor: "pointer", color: "#40334f", fontSize: 13 };
 
 function resolveApiBase() {
     const raw = (
@@ -50,6 +55,13 @@ export default function UserHome() {
     const [loading, setLoading] = useState(true);
 
     const [currentUser, setCurrentUser] = useState(getStoredUser);
+    const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+    const [accountModal, setAccountModal] = useState("");
+    const [profileName, setProfileName] = useState(getStoredUser()?.full_name || "");
+    const [currentPassword, setCurrentPassword] = useState("");
+    const [newPassword, setNewPassword] = useState("");
+    const [accountBusy, setAccountBusy] = useState(false);
+    const [paymentMethod, setPaymentMethod] = useState("momo");
     const [statusFilter, setStatusFilter] = useState("ALL");
 
     // State cho Modal Đăng nhập / Đăng ký
@@ -115,6 +127,35 @@ export default function UserHome() {
 
         fetchInitialData();
     }, []);
+
+    // Khoi tao nut Google khi modal dang nhap/dang ky duoc mo.
+    useEffect(() => {
+        if (!authModal.open) return;
+        const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+        const button = document.getElementById("google-signin-button");
+        if (!button) return;
+        if (!clientId) {
+            button.innerHTML = '<div style="font-size:12px;color:#a16207;text-align:center;padding:8px">Chưa cấu hình Google Client ID</div>';
+            return;
+        }
+        if (!window.google?.accounts?.id) {
+            button.innerHTML = '<div style="font-size:12px;color:#64748b;text-align:center;padding:8px">Đang tải đăng nhập Google...</div>';
+            return;
+        }
+        window.google.accounts.id.initialize({
+            client_id: clientId,
+            callback: handleGoogleCredential
+        });
+        button.innerHTML = "";
+        window.google.accounts.id.renderButton(button, {
+            theme: "outline",
+            size: "large",
+            shape: "rectangular",
+            text: authModal.mode === "register" ? "signup_with" : "signin_with",
+            width: 340,
+            locale: "vi"
+        });
+    }, [authModal.open, authModal.mode]);
 
     // ============================================
     // TẢI VÉ CỦA USER KHI ĐĂNG NHẬP
@@ -250,6 +291,10 @@ export default function UserHome() {
             );
 
             setCurrentUser(loggedUser);
+            if (String(loggedUser?.role || "").toLowerCase() === "admin") {
+                window.location.href = "/admin";
+                return;
+            }
             await loadMyTickets();
 
             if (loggedUser?.full_name) {
@@ -278,6 +323,36 @@ export default function UserHome() {
         }
     }
 
+    async function handleGoogleCredential(response) {
+        try {
+            setAuthSubmitting(true);
+            setAuthMessage({ type: "", text: "" });
+            const res = await fetch(`${API_BASE}/auth/google`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ credential: response.credential })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || "Đăng nhập Google thất bại");
+
+            localStorage.setItem("toon_token", data.token);
+            localStorage.setItem("toon_user", JSON.stringify(data.user));
+            setCurrentUser(data.user);
+            setCustomerName(data.user.full_name || "");
+            if (String(data.user.role || "").toLowerCase() === "admin") {
+                window.location.href = "/admin";
+                return;
+            }
+            await loadMyTickets();
+            setAuthMessage({ type: "success", text: "Đăng nhập Google thành công!" });
+            setTimeout(closeAuth, 600);
+        } catch (error) {
+            setAuthMessage({ type: "error", text: error.message || "Không thể đăng nhập Google" });
+        } finally {
+            setAuthSubmitting(false);
+        }
+    }
+
     // ============================================
     // LẤY DANH SÁCH VÉ CỦA TÔI
     // ============================================
@@ -297,6 +372,46 @@ export default function UserHome() {
                 "error"
             );
         }
+    }
+
+    async function saveProfile(e) {
+        e.preventDefault();
+        try {
+            setAccountBusy(true);
+            const response = await fetch(`${API_BASE}/auth/profile`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("toon_token")}` },
+                body: JSON.stringify({ full_name: profileName })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || "Không thể cập nhật thông tin");
+            const updated = { ...currentUser, ...data.user };
+            setCurrentUser(updated);
+            localStorage.setItem("toon_user", JSON.stringify(updated));
+            setAccountModal("");
+            notify("Đã cập nhật thông tin khách hàng.", "success");
+        } catch (error) { notify(error.message, "error"); }
+        finally { setAccountBusy(false); }
+    }
+
+    async function savePassword(e) {
+        e.preventDefault();
+        try {
+            setAccountBusy(true);
+            const response = await fetch(`${API_BASE}/auth/change-password`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("toon_token")}` },
+                body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || "Không thể đổi mật khẩu");
+            setCurrentPassword(""); setNewPassword(""); setAccountModal("");
+            const updatedUser = { ...currentUser, has_password: true };
+            setCurrentUser(updatedUser);
+            localStorage.setItem("toon_user", JSON.stringify(updatedUser));
+            notify(data.message || "Đổi mật khẩu thành công.", "success");
+        } catch (error) { notify(error.message, "error"); }
+        finally { setAccountBusy(false); }
     }
 
     // ============================================
@@ -542,11 +657,12 @@ export default function UserHome() {
                 showtime_id: Number(selectedShowtime.id),
                 seats: selectedSeats,
                 combos: chosenCombos,
-                total: grandTotal
+                total: grandTotal,
+                payment_method: paymentMethod
             });
 
             const ticket = response.data.ticket;
-
+            const payment = response.data.payment || {};
             setTicketReceipt({
                 code: ticket.code || ticket.ticket_code,
                 customer:
@@ -561,7 +677,10 @@ export default function UserHome() {
                     ticket.startTime || selectedShowtime.start_time,
                 seats: ticket.seats || [...selectedSeats],
                 combos: ticket.combos || [],
-                total: Number(ticket.total ?? grandTotal)
+                total: Number(ticket.total ?? grandTotal),
+                paymentMethod,
+                paymentStatus: ticket.payment_status || "pending",
+                paymentUrl: payment.payUrl || null
             });
 
             setBookedSeats((prev) => [
@@ -596,7 +715,9 @@ export default function UserHome() {
             await loadMyTickets();
 
             notify(
-                "Đặt vé thành công! Mã vé đã được lưu vào tài khoản.",
+                paymentMethod === "cash"
+                    ? "Đã giữ chỗ. Vui lòng thanh toán tại quầy lễ tân."
+                    : "Đã tạo yêu cầu MoMo. Hoàn tất thanh toán ở cửa sổ MoMo để xác nhận vé.",
                 "success"
             );
         } catch (err) {
@@ -662,21 +783,17 @@ export default function UserHome() {
                         )}
 
                         {currentUser ? (
-                            <div className="user-account-box">
-                                <span className="user-greeting">
-                                    Xin chào,{" "}
-                                    {currentUser.full_name ||
-                                        currentUser.email}
-                                </span>
-
-                                <button
-                                    type="button"
-                                    className="btn-logout-mini"
-                                    onClick={handleLogout}
-                                >
-                                    <LogOut size={15} />
-                                    Thoát
+                            <div className="user-account-box" style={{ position: "relative" }}>
+                                <button type="button" className="user-greeting" onClick={() => setAccountMenuOpen(v => !v)} style={{ border: 0, background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+                                    Xin chào, {currentUser.full_name || currentUser.email}
+                                    <ChevronDown size={15} />
                                 </button>
+                                {accountMenuOpen && <div style={{ position: "absolute", right: 0, top: "calc(100% + 10px)", zIndex: 50, width: 220, background: "white", border: "1px solid #eee5fa", borderRadius: 12, padding: 8, boxShadow: "0 12px 30px rgba(50,30,80,.14)" }}>
+                                    <button type="button" onClick={() => { setAccountMenuOpen(false); document.getElementById("my-tickets-section")?.scrollIntoView({ behavior: "smooth" }); }} style={accountMenuButtonStyle}><Ticket size={16}/> Vé đã đặt</button>
+                                    <button type="button" onClick={() => { setAccountMenuOpen(false); setProfileName(currentUser.full_name || ""); setAccountModal("profile"); }} style={accountMenuButtonStyle}><UserRound size={16}/> Thông tin khách hàng</button>
+                                    <button type="button" onClick={() => { setAccountMenuOpen(false); setAccountModal("password"); }} style={accountMenuButtonStyle}><LockKeyhole size={16}/> Thay đổi mật khẩu</button>
+                                    <button type="button" onClick={handleLogout} style={{ ...accountMenuButtonStyle, color: "#dc2626" }}><LogOut size={16}/> Đăng xuất</button>
+                                </div>}
                             </div>
                         ) : (
                             <div className="auth-nav-actions">
@@ -699,14 +816,7 @@ export default function UserHome() {
                             </div>
                         )}
 
-                        <button
-                            type="button"
-                            className="btn-admin-switch"
-                            onClick={handleAdminAccess}
-                        >
-                            <ShieldCheck size={16} />
-                            Trang Quản Trị
-                        </button>
+
                     </nav>
                 </div>
             </header>
@@ -940,6 +1050,14 @@ export default function UserHome() {
                                 </strong>
                             </div>
 
+                            {(ticketLookupResult.combos || []).length > 0 && <div style={{ alignItems: "flex-start" }}>
+                                <span>Sản phẩm đã mua:</span>
+                                <strong>{ticketLookupResult.combos.map((combo) => `${combo.name} x${combo.quantity ?? combo.qty ?? 1} (${(Number(combo.unit_price || 0) * Number(combo.quantity ?? combo.qty ?? 1)).toLocaleString("vi-VN")} đ)`).join(", ")}</strong>
+                            </div>}
+                            <div>
+                                <span>Thanh toán:</span>
+                                <strong>{ticketLookupResult.payment_method === "cash" ? "Tiền mặt tại quầy" : "MoMo"} - {ticketLookupResult.payment_status === "paid" ? "Đã thanh toán" : "Chờ thanh toán"}</strong>
+                            </div>
                             <div>
                                 <span>Trạng thái:</span>
                                 <strong>
@@ -1055,6 +1173,14 @@ export default function UserHome() {
                                         )}
                                     </p>
 
+                                    {(ticket.combos || []).length > 0 && <div style={{ margin: "10px 0", padding: 10, background: "#faf7ff", borderRadius: 10 }}>
+                                        <strong style={{ display: "block", marginBottom: 6 }}>Sản phẩm đã mua</strong>
+                                        {(ticket.combos || []).map((combo, index) => <div key={`${ticket.id}-${combo.product_id || index}`} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, margin: "4px 0" }}>
+                                            <span>{combo.name} × {combo.quantity ?? combo.qty ?? 1}</span>
+                                            <span>{(Number(combo.unit_price || 0) * Number(combo.quantity ?? combo.qty ?? 1)).toLocaleString("vi-VN")} đ</span>
+                                        </div>)}
+                                    </div>}
+                                    <p style={{ margin: "6px 0", fontSize: 12, color: "#716782" }}>Thanh toán: {ticket.payment_method === "cash" ? "Tiền mặt tại quầy" : "MoMo"} · {ticket.payment_status === "paid" ? "Đã thanh toán" : "Chờ thanh toán"}</p>
                                     <strong>
                                         {Number(
                                             ticket.total
@@ -1135,6 +1261,23 @@ export default function UserHome() {
                     ))}
                 </div>
             </section>
+
+            {accountModal && <div className="booking-modal-backdrop" style={{ zIndex: 1200 }}>
+                <div className="booking-modal" style={{ maxWidth: 460 }}>
+                    <div className="booking-modal-header"><h3>{accountModal === "profile" ? "Thông tin khách hàng" : "Thay đổi mật khẩu"}</h3><button className="close-modal-btn" onClick={() => setAccountModal("")}><X size={20}/></button></div>
+                    <form className="booking-modal-body" onSubmit={accountModal === "profile" ? saveProfile : savePassword}>
+                        {accountModal === "profile" ? <>
+                            <label>Họ và tên</label><input className="customer-input" value={profileName} onChange={e => setProfileName(e.target.value)} required />
+                            <label style={{ display: "block", marginTop: 12 }}>Email</label><input className="customer-input" value={currentUser?.email || ""} readOnly />
+                        </> : <>
+                            {currentUser?.has_password !== false && <><label>Mật khẩu hiện tại</label><input className="customer-input" type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} required /></>}
+                            {currentUser?.has_password === false && <p style={{ fontSize: 13, color: "#64748b" }}>Tài khoản Google chưa có mật khẩu. Bạn có thể thiết lập mật khẩu mới tại đây.</p>}
+                            <label style={{ display: "block", marginTop: 12 }}>Mật khẩu mới (ít nhất 8 ký tự)</label><input className="customer-input" type="password" minLength={8} value={newPassword} onChange={e => setNewPassword(e.target.value)} required />
+                        </>}
+                        <button className="btn-book-movie" type="submit" disabled={accountBusy} style={{ width: "100%", marginTop: 18 }}>{accountBusy ? "Đang lưu..." : "Lưu thay đổi"}</button>
+                    </form>
+                </div>
+            </div>}
 
             {/* MODAL ĐĂNG NHẬP / ĐĂNG KÝ */}
             {authModal.open && (
@@ -1300,6 +1443,13 @@ export default function UserHome() {
                                     : "Đăng ký"}
                             </button>
 
+                            <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 10px", color: "#94a3b8", fontSize: 12 }}>
+                                <span style={{ flex: 1, height: 1, background: "#e2e8f0" }} />
+                                HOẶC
+                                <span style={{ flex: 1, height: 1, background: "#e2e8f0" }} />
+                            </div>
+                            <div id="google-signin-button" style={{ display: "flex", justifyContent: "center", minHeight: 42 }} />
+
                             <div
                                 style={{
                                     marginTop: "12px",
@@ -1386,7 +1536,7 @@ export default function UserHome() {
                                         color="#16a34a"
                                     />
 
-                                    <h3>Đặt vé thành công!</h3>
+                                    <h3>{ticketReceipt.paymentMethod === "cash" ? "Đã giữ chỗ thành công!" : "Đã tạo yêu cầu thanh toán!"}</h3>
 
                                     <p>
                                         Mã vé của bạn:{" "}
@@ -1449,6 +1599,8 @@ export default function UserHome() {
                                             </div>
                                         )}
 
+                                        <div><span>Phương thức:</span><strong>{ticketReceipt.paymentMethod === "cash" ? "Tiền mặt tại quầy lễ tân" : "MoMo QR"}</strong></div>
+                                        <div><span>Thanh toán:</span><strong>{ticketReceipt.paymentMethod === "cash" ? "Chờ thanh toán tại quầy" : "Chờ xác nhận từ MoMo"}</strong></div>
                                         <div className="receipt-total">
                                             <span>
                                                 Tổng thanh toán:
@@ -1463,11 +1615,10 @@ export default function UserHome() {
                                         </div>
                                     </div>
 
+                                    {ticketReceipt.paymentMethod === "momo" && ticketReceipt.paymentUrl && <button className="btn-book-movie" style={{ width: "100%", marginBottom: 10 }} onClick={() => window.location.assign(ticketReceipt.paymentUrl)}>Tiếp tục thanh toán MoMo</button>}
                                     <button
                                         className="btn-book-movie"
-                                        onClick={() =>
-                                            setSelectedMovie(null)
-                                        }
+                                        onClick={() => setSelectedMovie(null)}
                                     >
                                         Hoàn tất
                                     </button>
@@ -1730,6 +1881,11 @@ export default function UserHome() {
                                                 className="customer-input"
                                             />
 
+                                            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, margin: "10px 0", fontSize: 13 }}>
+                                                <label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="radio" name="paymentMethod" checked={paymentMethod === "momo"} onChange={() => setPaymentMethod("momo")} /> MoMo QR</label>
+                                                <label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="radio" name="paymentMethod" checked={paymentMethod === "cash"} onChange={() => setPaymentMethod("cash")} /> Tiền mặt tại quầy lễ tân</label>
+                                            </div>
+                                            {paymentMethod === "cash" && <p style={{ color: "#9a6700", fontSize: 12, margin: "0 0 10px" }}>Vé sẽ ở trạng thái chờ thanh toán. Vui lòng đến quầy lễ tân để thanh toán và xác nhận vé.</p>}
                                             <div className="checkout-summary">
                                                 <div>
                                                     <small>

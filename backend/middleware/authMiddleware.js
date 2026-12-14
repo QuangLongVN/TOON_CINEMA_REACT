@@ -15,7 +15,7 @@ exports.requireAuth = async (req, res, next) => {
 
         const decoded = jwt.verify(token, JWT_SECRET);
         const [rows] = await db.query(
-            "SELECT id, full_name, email, role FROM users WHERE id = ?",
+            "SELECT id, full_name, email, role, (password IS NOT NULL) AS has_password FROM users WHERE id = ?",
             [decoded.id]
         );
 

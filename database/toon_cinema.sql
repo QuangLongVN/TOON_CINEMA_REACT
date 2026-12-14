@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(150) NOT NULL,
     email VARCHAR(255) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
+    password VARCHAR(255) NULL,
+    google_id VARCHAR(100) NULL UNIQUE,
     role VARCHAR(20) NOT NULL DEFAULT 'user',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -81,8 +82,41 @@ CREATE TABLE IF NOT EXISTS tickets (
     seats JSON NOT NULL,
     combos JSON NULL,
     total DECIMAL(12,2) NOT NULL DEFAULT 0,
-    status VARCHAR(20) NOT NULL DEFAULT 'valid',
+    status VARCHAR(20) NOT NULL DEFAULT 'pending_payment',
+    payment_method VARCHAR(20) NOT NULL DEFAULT 'cash',
+    payment_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    payment_order_id VARCHAR(64) NULL UNIQUE,
+    payment_trans_id VARCHAR(64) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_tickets_user (user_id),
-    INDEX idx_tickets_showtime (showtime_id)
+    INDEX idx_tickets_showtime (showtime_id),
+
+    CONSTRAINT fk_tickets_user
+        FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT fk_tickets_showtime
+        FOREIGN KEY (showtime_id) REFERENCES showtimes(id)
+        ON DELETE RESTRICT
+);
+
+-- Bang trung gian lien ket ve voi san pham/combo
+CREATE TABLE IF NOT EXISTS ticket_products (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ticket_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity INT NOT NULL DEFAULT 1,
+    unit_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    INDEX idx_ticket_products_ticket (ticket_id),
+    INDEX idx_ticket_products_product (product_id),
+
+    CONSTRAINT fk_ticket_products_ticket
+        FOREIGN KEY (ticket_id) REFERENCES tickets(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_ticket_products_product
+        FOREIGN KEY (product_id) REFERENCES products(id)
+        ON DELETE RESTRICT
 );

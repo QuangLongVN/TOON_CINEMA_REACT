@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const db = require("../config/db");
+const axios = require("axios");
 
 const JWT_SECRET = process.env.JWT_SECRET || "toon_cinema_dev_secret";
 
@@ -93,7 +94,7 @@ exports.login = async (req, res) => {
         }
 
         const dbUser = rows[0];
-        const isMatch = await bcrypt.compare(String(password), dbUser.password);
+        const isMatch = Boolean(dbUser.password) && await bcrypt.compare(String(password), dbUser.password);
 
         if (!isMatch) {
             return res.status(401).json({ message: "Email hoặc mật khẩu không đúng" });
@@ -103,7 +104,8 @@ exports.login = async (req, res) => {
             id: dbUser.id,
             full_name: dbUser.full_name,
             email: dbUser.email,
-            role: dbUser.role
+            role: dbUser.role,
+            has_password: Boolean(dbUser.password)
         };
 
         const token = signToken(user);
@@ -132,7 +134,7 @@ exports.getMe = async (req, res) => {
         const decoded = jwt.verify(token, JWT_SECRET);
 
         const [rows] = await db.query(
-            "SELECT id, full_name, email, role FROM users WHERE id = ?",
+            "SELECT id, full_name, email, role, (password IS NOT NULL) AS has_password FROM users WHERE id = ?",
             [decoded.id]
         );
 
@@ -177,5 +179,63 @@ exports.updateUserRole = async (req, res) => {
     } catch (error) {
         console.error("Lỗi cập nhật quyền:", error);
         return res.status(500).json({ message: "Không thể cập nhật quyền tài khoản" });
+    }
+};
+
+// DANG NHAP / DANG KY BANG GOOGLE
+exports.googleLogin = async (req, res) => {
+    try {
+        const credential = String(req.body?.credential || "").trim();
+        const clientId = process.env.GOOGLE_CLIENT_ID;
+        if (!clientId) {
+            return res.status(503).json({ message: "Máy chủ chưa cấu hình Google Client ID" });
+        }
+        if (!credential) {
+            return res.status(400).json({ message: "Thiếu thông tin xác thực Google" });
+        }
+
+        // Xác minh ID token với endpoint chính thức của Google.
+        const verifyResponse = await axios.get("https://oauth2.googleapis.com/tokeninfo", {
+            params: { id_token: credential },
+            timeout: 10000
+        });
+        const googleUser = verifyResponse.data || {};
+
+        if (googleUser.aud !== clientId || googleUser.email_verified !== "true" || !googleUser.sub || !googleUser.email) {
+            return res.status(401).json({ message: "Tài khoản Google chưa được xác minh hợp lệ" });
+        }
+
+        const email = String(googleUser.email).trim().toLowerCase();
+        const googleId = String(googleUser.sub);
+        const fullName = String(googleUser.name || email.split("@")[0]).trim();
+
+        const [existing] = await db.query(
+            "SELECT id, full_name, email, role, google_id, (password IS NOT NULL) AS has_password FROM users WHERE email = ? OR google_id = ? LIMIT 1",
+            [email, googleId]
+        );
+
+        let user;
+        if (existing.length) {
+            const row = existing[0];
+            if (row.google_id && row.google_id !== googleId) {
+                return res.status(409).json({ message: "Email này đã liên kết với một tài khoản Google khác" });
+            }
+            if (!row.google_id) {
+                await db.query("UPDATE users SET google_id = ? WHERE id = ?", [googleId, row.id]);
+            }
+            user = { id: row.id, full_name: row.full_name || fullName, email: row.email, role: row.role, has_password: Boolean(row.has_password) };
+        } else {
+            const [result] = await db.query(
+                "INSERT INTO users (full_name, email, password, role, google_id) VALUES (?, ?, NULL, 'user', ?)",
+                [fullName, email, googleId]
+            );
+            user = { id: result.insertId, full_name: fullName, email, role: "user", has_password: false };
+        }
+
+        const token = signToken(user);
+        return res.json({ message: "Đăng nhập Google thành công", token, user });
+    } catch (error) {
+        console.error("Google login:", error.response?.data || error.message);
+        return res.status(401).json({ message: "Không thể xác minh tài khoản Google" });
     }
 };

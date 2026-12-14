@@ -1,6 +1,7 @@
 
 const crypto = require("crypto");
 const db = require("../config/db");
+const axios = require("axios");
 
 function makeTicketCode() {
     return `TC-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
@@ -34,6 +35,14 @@ exports.createTicket = async (req, res) => {
             : [];
 
         const total = Number(req.body.total);
+        const paymentMethod = String(req.body.payment_method || "momo").toLowerCase();
+
+        if (!["momo", "cash"].includes(paymentMethod)) {
+            return res.status(400).json({ message: "Phương thức thanh toán không hợp lệ" });
+        }
+        if (paymentMethod === "momo" && !(process.env.MOMO_PARTNER_CODE && process.env.MOMO_ACCESS_KEY && process.env.MOMO_SECRET_KEY && process.env.MOMO_IPN_URL && process.env.MOMO_REDIRECT_URL)) {
+            return res.status(503).json({ message: "Chưa cấu hình thông tin MoMo Sandbox trên máy chủ" });
+        }
 
         // Kiểm tra dữ liệu cơ bản
         if (
@@ -243,39 +252,84 @@ exports.createTicket = async (req, res) => {
                     seats,
                     combos,
                     total,
-                    status
+                    status,
+                    payment_method,
+                    payment_status
                 )
-             VALUES (?, ?, ?, ?, ?, ?, 'valid')`,
+             VALUES (?, ?, ?, ?, ?, ?, 'pending_payment', ?, 'pending')`,
             [
                 code,
                 userId,
                 showtimeId,
                 JSON.stringify(seats),
                 JSON.stringify(savedCombos),
-                total
+                total,
+                paymentMethod
             ]
         );
 
         // ============================================
-        // 6. LƯU GHẾ ĐÃ ĐẶT
+        // 6. LUU CHI TIET SAN PHAM DA MUA (KHOA NGOAI)
         // ============================================
-        for (const seat of seats) {
+        for (const combo of savedCombos) {
             await connection.query(
-                `INSERT INTO booked_seats
-                    (showtime_id, seat_number)
-                 VALUES (?, ?)`,
-                [showtimeId, seat]
+                `INSERT INTO ticket_products (ticket_id, product_id, quantity, unit_price)
+                 VALUES (?, ?, ?, ?)`,
+                [insertTicket.insertId, combo.product_id, combo.quantity, combo.unit_price]
             );
         }
 
         // ============================================
-        // 7. HOÀN TẤT GIAO DỊCH
+        // 7. LƯU GHẾ ĐÃ ĐẶT
         // ============================================
+        for (const seat of seats) {
+            await connection.query(
+                `INSERT INTO booked_seats
+                    (showtime_id, ticket_id, seat_number)
+                VALUES (?, ?, ?)`,
+                [showtimeId, insertTicket.insertId, seat]
+    );
+}
+
+        // ============================================
+        // 7. TAO YEU CAU THANH TOAN
+        // ============================================
+        let payment = { method: paymentMethod, status: "pending", payUrl: null, qrCodeUrl: null };
+        if (paymentMethod === "momo") {
+            const partnerCode = process.env.MOMO_PARTNER_CODE;
+            const accessKey = process.env.MOMO_ACCESS_KEY;
+            const secretKey = process.env.MOMO_SECRET_KEY;
+            const requestId = `${Date.now()}${crypto.randomBytes(3).toString("hex")}`;
+            const orderId = code;
+            const amount = String(Math.round(total));
+            const orderInfo = `Thanh toan ve ${code}`;
+            const redirectUrl = process.env.MOMO_REDIRECT_URL;
+            const ipnUrl = process.env.MOMO_IPN_URL;
+            const requestType = "payWithMethod";
+            const extraData = "";
+            const rawSignature = `accessKey=${accessKey}&amount=${amount}&extraData=${extraData}&ipnUrl=${ipnUrl}&orderId=${orderId}&orderInfo=${orderInfo}&partnerCode=${partnerCode}&redirectUrl=${redirectUrl}&requestId=${requestId}&requestType=${requestType}`;
+            const signature = crypto.createHmac("sha256", secretKey).update(rawSignature).digest("hex");
+            const momoPayload = {
+                partnerCode, requestId, amount, orderId, orderInfo,
+                redirectUrl, ipnUrl, requestType, extraData, signature, lang: "vi",
+                autoCapture: true
+            };
+            const momoUrl = process.env.MOMO_API_URL || "https://test-payment.momo.vn/v2/gateway/api/create";
+            const momoResponse = await axios.post(momoUrl, momoPayload, { timeout: 30000 });
+            const momoData = momoResponse.data || {};
+            if (Number(momoData.resultCode) !== 0 || !momoData.payUrl) {
+                throw new Error(momoData.message || "MoMo không tạo được yêu cầu thanh toán");
+            }
+            await connection.query("UPDATE tickets SET payment_order_id = ? WHERE id = ?", [orderId, insertTicket.insertId]);
+            payment = { method: "momo", status: "pending", payUrl: momoData.payUrl, qrCodeUrl: momoData.qrCodeUrl || null };
+        }
+
         await connection.commit();
         transactionStarted = false;
 
         return res.status(201).json({
-            message: "Đặt vé thành công",
+            message: paymentMethod === "cash" ? "Đã giữ chỗ. Vui lòng thanh toán tại quầy lễ tân." : "Đã tạo yêu cầu thanh toán MoMo.",
+            payment,
             ticket: {
                 id: insertTicket.insertId,
                 code,
@@ -287,7 +341,9 @@ exports.createTicket = async (req, res) => {
                 seats,
                 combos: savedCombos,
                 total,
-                status: "valid"
+                status: "pending_payment",
+                payment_method: paymentMethod,
+                payment_status: "pending"
             }
         });
     } catch (error) {
@@ -330,6 +386,8 @@ exports.getMyTickets = async (req, res) => {
                 t.combos,
                 t.total,
                 t.status,
+                t.payment_method,
+                t.payment_status,
                 t.created_at,
                 s.start_time,
                 s.price,
@@ -383,6 +441,8 @@ exports.checkMyTicket = async (req, res) => {
                 t.combos,
                 t.total,
                 t.status,
+                t.payment_method,
+                t.payment_status,
                 t.created_at,
                 s.start_time,
                 m.title AS movie_title,
@@ -421,5 +481,50 @@ exports.checkMyTicket = async (req, res) => {
         return res.status(500).json({
             message: "Không thể kiểm tra vé"
         });
+    }
+};
+
+
+// MoMo IPN: chi cap nhat trang thai sau khi xac minh chu ky tu MoMo.
+exports.momoIpn = async (req, res) => {
+    try {
+        const body = req.body || {};
+        const accessKey = process.env.MOMO_ACCESS_KEY;
+        const secretKey = process.env.MOMO_SECRET_KEY;
+        if (!accessKey || !secretKey) return res.status(503).json({ message: "MoMo chua duoc cau hinh" });
+        const raw = `accessKey=${accessKey}&amount=${body.amount}&extraData=${body.extraData || ""}&message=${body.message || ""}&orderId=${body.orderId}&orderInfo=${body.orderInfo}&orderType=${body.orderType}&partnerCode=${body.partnerCode}&payType=${body.payType}&requestId=${body.requestId}&responseTime=${body.responseTime}&resultCode=${body.resultCode}&transId=${body.transId}`;
+        const expected = crypto.createHmac("sha256", secretKey).update(raw).digest("hex");
+        const actual = String(body.signature || "");
+        if (actual.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) {
+            return res.status(400).json({ message: "Chu ky MoMo khong hop le" });
+        }
+        const paid = Number(body.resultCode) === 0;
+        await db.query(
+            `UPDATE tickets SET payment_status = ?, status = ?, payment_trans_id = ? WHERE payment_order_id = ? AND payment_method = 'momo'`,
+            [paid ? "paid" : "failed", paid ? "valid" : "payment_failed", String(body.transId || ""), String(body.orderId)]
+        );
+        return res.json({ message: "IPN received" });
+    } catch (error) {
+        console.error("MoMo IPN:", error);
+        return res.status(500).json({ message: "Khong xu ly duoc IPN" });
+    }
+};
+
+
+// Nhan vien/Admin xac nhan khach da thanh toan tien mat tai quay.
+exports.confirmCashPayment = async (req, res) => {
+    try {
+        const ticketId = Number(req.params.id);
+        if (!Number.isInteger(ticketId) || ticketId <= 0) return res.status(400).json({ message: "Ma ve khong hop le" });
+        const [result] = await db.query(
+            `UPDATE tickets SET payment_status = 'paid', status = 'valid'
+             WHERE id = ? AND payment_method = 'cash' AND payment_status = 'pending'`,
+            [ticketId]
+        );
+        if (!result.affectedRows) return res.status(404).json({ message: "Khong tim thay ve cho thanh toan tien mat" });
+        return res.json({ message: "Da xac nhan thanh toan tai quay" });
+    } catch (error) {
+        console.error("Confirm cash payment:", error);
+        return res.status(500).json({ message: "Khong the xac nhan thanh toan" });
     }
 };

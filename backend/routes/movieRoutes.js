@@ -1,6 +1,7 @@
 const express = require("express");
 const multer = require("multer");
 const movieController = require("../controllers/movieController");
+const { requireAuth, requireAdmin } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
@@ -45,12 +46,12 @@ router.get("/", movieController.getAllMovies);
 router.get("/:id", movieController.getMovieById);
 
 // Thêm phim
-router.post("/", uploadPoster, movieController.createMovie);
+router.post("/", requireAuth, requireAdmin, uploadPoster, movieController.createMovie);
 
 // Sửa phim
-router.put("/:id", uploadPoster, movieController.updateMovie);
+router.put("/:id", requireAuth, requireAdmin, uploadPoster, movieController.updateMovie);
 
 // Xóa phim
-router.delete("/:id", movieController.deleteMovie);
+router.delete("/:id", requireAuth, requireAdmin, movieController.deleteMovie);
 
 module.exports = router;
