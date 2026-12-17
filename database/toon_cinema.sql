@@ -43,8 +43,10 @@ CREATE TABLE IF NOT EXISTS showtimes (
 CREATE TABLE IF NOT EXISTS booked_seats (
     id INT AUTO_INCREMENT PRIMARY KEY,
     showtime_id INT NOT NULL,
+    ticket_id INT NULL,
     seat_number VARCHAR(10) NOT NULL,
     booked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_booked_seats_ticket (ticket_id),
 
     FOREIGN KEY (showtime_id) REFERENCES showtimes(id)
         ON DELETE CASCADE,

@@ -1,7 +1,6 @@
 
 const crypto = require("crypto");
 const db = require("../config/db");
-const axios = require("axios");
 
 function makeTicketCode() {
     return `TC-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
@@ -35,13 +34,10 @@ exports.createTicket = async (req, res) => {
             : [];
 
         const total = Number(req.body.total);
-        const paymentMethod = String(req.body.payment_method || "momo").toLowerCase();
+        const paymentMethod = String(req.body.payment_method || "bank_qr").toLowerCase();
 
-        if (!["momo", "cash"].includes(paymentMethod)) {
+        if (!["bank_qr", "cash"].includes(paymentMethod)) {
             return res.status(400).json({ message: "Phương thức thanh toán không hợp lệ" });
-        }
-        if (paymentMethod === "momo" && !(process.env.MOMO_PARTNER_CODE && process.env.MOMO_ACCESS_KEY && process.env.MOMO_SECRET_KEY && process.env.MOMO_IPN_URL && process.env.MOMO_REDIRECT_URL)) {
-            return res.status(503).json({ message: "Chưa cấu hình thông tin MoMo Sandbox trên máy chủ" });
         }
 
         // Kiểm tra dữ liệu cơ bản
@@ -292,43 +288,48 @@ exports.createTicket = async (req, res) => {
 }
 
         // ============================================
-        // 7. TAO YEU CAU THANH TOAN
+        // 8. TAO QR CHUYEN KHOAN NGAN HANG
         // ============================================
-        let payment = { method: paymentMethod, status: "pending", payUrl: null, qrCodeUrl: null };
-        if (paymentMethod === "momo") {
-            const partnerCode = process.env.MOMO_PARTNER_CODE;
-            const accessKey = process.env.MOMO_ACCESS_KEY;
-            const secretKey = process.env.MOMO_SECRET_KEY;
-            const requestId = `${Date.now()}${crypto.randomBytes(3).toString("hex")}`;
-            const orderId = code;
-            const amount = String(Math.round(total));
-            const orderInfo = `Thanh toan ve ${code}`;
-            const redirectUrl = process.env.MOMO_REDIRECT_URL;
-            const ipnUrl = process.env.MOMO_IPN_URL;
-            const requestType = "payWithMethod";
-            const extraData = "";
-            const rawSignature = `accessKey=${accessKey}&amount=${amount}&extraData=${extraData}&ipnUrl=${ipnUrl}&orderId=${orderId}&orderInfo=${orderInfo}&partnerCode=${partnerCode}&redirectUrl=${redirectUrl}&requestId=${requestId}&requestType=${requestType}`;
-            const signature = crypto.createHmac("sha256", secretKey).update(rawSignature).digest("hex");
-            const momoPayload = {
-                partnerCode, requestId, amount, orderId, orderInfo,
-                redirectUrl, ipnUrl, requestType, extraData, signature, lang: "vi",
-                autoCapture: true
+        let payment = {
+            method: paymentMethod,
+            status: "pending",
+            qrCodeUrl: null,
+            transferContent: null
+        };
+
+        if (paymentMethod === "bank_qr") {
+            const transferContent = `TOON ${code}`;
+            const amount = Math.round(total);
+            const qrParams = new URLSearchParams({
+                amount: String(amount),
+                addInfo: transferContent,
+                accountName: "NGO QUANG LONG"
+            });
+            const qrCodeUrl = `https://img.vietqr.io/image/TCB-50512792005-compact2.png?${qrParams.toString()}`;
+
+            // Luu noi dung chuyen khoan de admin doi chieu voi giao dich thuc te.
+            await connection.query(
+                "UPDATE tickets SET payment_order_id = ? WHERE id = ?",
+                [transferContent, insertTicket.insertId]
+            );
+
+            payment = {
+                method: "bank_qr",
+                status: "pending",
+                qrCodeUrl,
+                transferContent,
+                bankName: "Techcombank",
+                accountNumber: "50512792005",
+                accountName: "NGÔ QUANG LONG",
+                amount
             };
-            const momoUrl = process.env.MOMO_API_URL || "https://test-payment.momo.vn/v2/gateway/api/create";
-            const momoResponse = await axios.post(momoUrl, momoPayload, { timeout: 30000 });
-            const momoData = momoResponse.data || {};
-            if (Number(momoData.resultCode) !== 0 || !momoData.payUrl) {
-                throw new Error(momoData.message || "MoMo không tạo được yêu cầu thanh toán");
-            }
-            await connection.query("UPDATE tickets SET payment_order_id = ? WHERE id = ?", [orderId, insertTicket.insertId]);
-            payment = { method: "momo", status: "pending", payUrl: momoData.payUrl, qrCodeUrl: momoData.qrCodeUrl || null };
         }
 
         await connection.commit();
         transactionStarted = false;
 
         return res.status(201).json({
-            message: paymentMethod === "cash" ? "Đã giữ chỗ. Vui lòng thanh toán tại quầy lễ tân." : "Đã tạo yêu cầu thanh toán MoMo.",
+            message: paymentMethod === "cash" ? "Đã giữ chỗ. Vui lòng thanh toán tại quầy lễ tân." : "Đã tạo mã QR. Vui lòng chuyển khoản và chờ quản trị viên xác nhận.",
             payment,
             ticket: {
                 id: insertTicket.insertId,
@@ -485,32 +486,6 @@ exports.checkMyTicket = async (req, res) => {
 };
 
 
-// MoMo IPN: chi cap nhat trang thai sau khi xac minh chu ky tu MoMo.
-exports.momoIpn = async (req, res) => {
-    try {
-        const body = req.body || {};
-        const accessKey = process.env.MOMO_ACCESS_KEY;
-        const secretKey = process.env.MOMO_SECRET_KEY;
-        if (!accessKey || !secretKey) return res.status(503).json({ message: "MoMo chua duoc cau hinh" });
-        const raw = `accessKey=${accessKey}&amount=${body.amount}&extraData=${body.extraData || ""}&message=${body.message || ""}&orderId=${body.orderId}&orderInfo=${body.orderInfo}&orderType=${body.orderType}&partnerCode=${body.partnerCode}&payType=${body.payType}&requestId=${body.requestId}&responseTime=${body.responseTime}&resultCode=${body.resultCode}&transId=${body.transId}`;
-        const expected = crypto.createHmac("sha256", secretKey).update(raw).digest("hex");
-        const actual = String(body.signature || "");
-        if (actual.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) {
-            return res.status(400).json({ message: "Chu ky MoMo khong hop le" });
-        }
-        const paid = Number(body.resultCode) === 0;
-        await db.query(
-            `UPDATE tickets SET payment_status = ?, status = ?, payment_trans_id = ? WHERE payment_order_id = ? AND payment_method = 'momo'`,
-            [paid ? "paid" : "failed", paid ? "valid" : "payment_failed", String(body.transId || ""), String(body.orderId)]
-        );
-        return res.json({ message: "IPN received" });
-    } catch (error) {
-        console.error("MoMo IPN:", error);
-        return res.status(500).json({ message: "Khong xu ly duoc IPN" });
-    }
-};
-
-
 // Nhan vien/Admin xac nhan khach da thanh toan tien mat tai quay.
 exports.confirmCashPayment = async (req, res) => {
     try {
@@ -526,5 +501,113 @@ exports.confirmCashPayment = async (req, res) => {
     } catch (error) {
         console.error("Confirm cash payment:", error);
         return res.status(500).json({ message: "Khong the xac nhan thanh toan" });
+    }
+};
+
+
+// Danh sach don QR dang cho admin doi soat thu cong.
+exports.getPendingBankPayments = async (req, res) => {
+    try {
+        const [rows] = await db.query(
+            `SELECT
+                t.id, t.ticket_code, t.total, t.seats, t.combos,
+                t.payment_order_id, t.created_at,
+                u.full_name, u.email,
+                s.start_time, m.title AS movie_title, r.name AS room_name
+             FROM tickets t
+             JOIN users u ON u.id = t.user_id
+             JOIN showtimes s ON s.id = t.showtime_id
+             JOIN movies m ON m.id = s.movie_id
+             JOIN rooms r ON r.id = s.room_id
+             WHERE t.payment_method = 'bank_qr'
+               AND t.payment_status = 'pending'
+             ORDER BY t.created_at ASC`
+        );
+        return res.json(rows.map((row) => ({
+            ...row,
+            seats: typeof row.seats === 'string' ? JSON.parse(row.seats) : row.seats,
+            combos: typeof row.combos === 'string' ? JSON.parse(row.combos) : row.combos
+        })));
+    } catch (error) {
+        console.error("Get pending bank payments:", error);
+        return res.status(500).json({ message: "Khong the tai danh sach thanh toan QR" });
+    }
+};
+
+// Admin chi xac nhan sau khi tu kiem tra tien da vao tai khoan ngan hang.
+exports.confirmBankPayment = async (req, res) => {
+    try {
+        const ticketId = Number(req.params.id);
+        if (!Number.isInteger(ticketId) || ticketId <= 0) {
+            return res.status(400).json({ message: "Ma ve khong hop le" });
+        }
+        const [result] = await db.query(
+            `UPDATE tickets
+             SET payment_status = 'paid', status = 'valid'
+             WHERE id = ? AND payment_method = 'bank_qr' AND payment_status = 'pending'`,
+            [ticketId]
+        );
+        if (!result.affectedRows) {
+            return res.status(404).json({ message: "Don khong ton tai hoac da duoc xu ly" });
+        }
+        return res.json({ message: "Da xac nhan chuyen khoan va phat hanh ve" });
+    } catch (error) {
+        console.error("Confirm bank payment:", error);
+        return res.status(500).json({ message: "Khong the xac nhan thanh toan" });
+    }
+};
+
+// Tu choi giao dich: giai phong ghe va hoan lai so luong san pham da tru.
+exports.rejectBankPayment = async (req, res) => {
+    let connection;
+    let started = false;
+    try {
+        const ticketId = Number(req.params.id);
+        if (!Number.isInteger(ticketId) || ticketId <= 0) {
+            return res.status(400).json({ message: "Ma ve khong hop le" });
+        }
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        started = true;
+
+        const [tickets] = await connection.query(
+            `SELECT id FROM tickets
+             WHERE id = ? AND payment_method = 'bank_qr' AND payment_status = 'pending'
+             FOR UPDATE`,
+            [ticketId]
+        );
+        if (!tickets.length) {
+            await connection.rollback();
+            started = false;
+            return res.status(404).json({ message: "Don khong ton tai hoac da duoc xu ly" });
+        }
+
+        const [items] = await connection.query(
+            "SELECT product_id, quantity FROM ticket_products WHERE ticket_id = ?",
+            [ticketId]
+        );
+        for (const item of items) {
+            await connection.query(
+                "UPDATE products SET quantity = quantity + ? WHERE id = ?",
+                [Number(item.quantity), item.product_id]
+            );
+        }
+        await connection.query("DELETE FROM booked_seats WHERE ticket_id = ?", [ticketId]);
+        await connection.query(
+            `UPDATE tickets SET payment_status = 'rejected', status = 'payment_failed' WHERE id = ?`,
+            [ticketId]
+        );
+
+        await connection.commit();
+        started = false;
+        return res.json({ message: "Da tu choi thanh toan; ghe va ton kho da duoc giai phong" });
+    } catch (error) {
+        if (connection && started) {
+            try { await connection.rollback(); } catch (_) {}
+        }
+        console.error("Reject bank payment:", error);
+        return res.status(500).json({ message: "Khong the tu choi thanh toan" });
+    } finally {
+        if (connection) connection.release();
     }
 };

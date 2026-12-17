@@ -6,7 +6,8 @@ const titles = {
     rooms: "Quản lý phòng chiếu",
     showtimes: "Quản lý suất chiếu",
     seats: "Quản lý ghế",
-    products: "Quản lý sản phẩm"
+    products: "Quản lý sản phẩm",
+    payments: "Xác nhận thanh toán QR"
 };
 
 export default function Header({ active }) {

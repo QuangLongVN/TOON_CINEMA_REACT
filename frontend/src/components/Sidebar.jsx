@@ -4,7 +4,8 @@ import {
     DoorOpen,
     CalendarDays,
     Armchair,
-    Popcorn
+    Popcorn,
+    Wallet
 } from "lucide-react";
 
 const menus = [
@@ -13,7 +14,8 @@ const menus = [
     { id: "rooms", label: "Phòng chiếu", icon: DoorOpen },
     { id: "showtimes", label: "Suất chiếu", icon: CalendarDays },
     { id: "seats", label: "Quản lý ghế", icon: Armchair },
-    { id: "products", label: "Sản phẩm", icon: Popcorn }
+    { id: "products", label: "Sản phẩm", icon: Popcorn },
+    { id: "payments", label: "Xác nhận thanh toán", icon: Wallet }
 ];
 
 export default function Sidebar({ active, setActive }) {

@@ -62,5 +62,8 @@ export default api;
 export const ticketAPI = {
     create: (data) => api.post("/api/tickets", data),
     getMine: () => api.get("/api/tickets/mine"),
-    check: (code) => api.get(`/api/tickets/check/${encodeURIComponent(code)}`)
+    check: (code) => api.get(`/api/tickets/check/${encodeURIComponent(code)}`),
+    getPendingBank: () => api.get("/api/tickets/admin/pending-bank"),
+    confirmBank: (id) => api.patch(`/api/tickets/admin/${id}/confirm-bank`),
+    rejectBank: (id) => api.patch(`/api/tickets/admin/${id}/reject-bank`)
 };

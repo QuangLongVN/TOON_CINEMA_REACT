@@ -61,7 +61,7 @@ export default function UserHome() {
     const [currentPassword, setCurrentPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
     const [accountBusy, setAccountBusy] = useState(false);
-    const [paymentMethod, setPaymentMethod] = useState("momo");
+    const [paymentMethod, setPaymentMethod] = useState("bank_qr");
     const [statusFilter, setStatusFilter] = useState("ALL");
 
     // State cho Modal Đăng nhập / Đăng ký
@@ -680,7 +680,12 @@ export default function UserHome() {
                 total: Number(ticket.total ?? grandTotal),
                 paymentMethod,
                 paymentStatus: ticket.payment_status || "pending",
-                paymentUrl: payment.payUrl || null
+                paymentUrl: payment.payUrl || null,
+                qrCodeUrl: payment.qrCodeUrl || null,
+                transferContent: payment.transferContent || null,
+                bankName: payment.bankName || "Techcombank",
+                accountNumber: payment.accountNumber || "50512792005",
+                accountName: payment.accountName || "NGÔ QUANG LONG"
             });
 
             setBookedSeats((prev) => [
@@ -717,7 +722,7 @@ export default function UserHome() {
             notify(
                 paymentMethod === "cash"
                     ? "Đã giữ chỗ. Vui lòng thanh toán tại quầy lễ tân."
-                    : "Đã tạo yêu cầu MoMo. Hoàn tất thanh toán ở cửa sổ MoMo để xác nhận vé.",
+                    : "Đã tạo mã QR. Vui lòng chuyển khoản và chờ quản trị viên xác nhận.",
                 "success"
             );
         } catch (err) {
@@ -1063,7 +1068,7 @@ export default function UserHome() {
                                 <strong>
                                     {ticketLookupResult.status ===
                                     "valid"
-                                        ? "Hợp lệ"
+                                        ? "Đã thanh toán"
                                         : ticketLookupResult.status}
                                 </strong>
                             </div>
@@ -1125,7 +1130,7 @@ export default function UserHome() {
                                             }}
                                         >
                                             {ticket.status === "valid"
-                                                ? "HỢP LỆ"
+                                                ? "ĐÃ THANH TOÁN"
                                                 : String(
                                                       ticket.status
                                                   ).toUpperCase()}
@@ -1180,7 +1185,7 @@ export default function UserHome() {
                                             <span>{(Number(combo.unit_price || 0) * Number(combo.quantity ?? combo.qty ?? 1)).toLocaleString("vi-VN")} đ</span>
                                         </div>)}
                                     </div>}
-                                    <p style={{ margin: "6px 0", fontSize: 12, color: "#716782" }}>Thanh toán: {ticket.payment_method === "cash" ? "Tiền mặt tại quầy" : "MoMo"} · {ticket.payment_status === "paid" ? "Đã thanh toán" : "Chờ thanh toán"}</p>
+                                    <p style={{ margin: "6px 0", fontSize: 12, color: "#716782" }}>Thanh toán: {ticket.payment_method === "cash" ? "Tiền mặt tại quầy" : ticket.payment_method === "bank_qr" ? "QR Techcombank" : "MoMo"} · {ticket.payment_status === "paid" ? "Đã thanh toán" : ticket.payment_status === "rejected" ? "Bị từ chối" : "Chờ xác nhận"}</p>
                                     <strong>
                                         {Number(
                                             ticket.total
@@ -1536,7 +1541,7 @@ export default function UserHome() {
                                         color="#16a34a"
                                     />
 
-                                    <h3>{ticketReceipt.paymentMethod === "cash" ? "Đã giữ chỗ thành công!" : "Đã tạo yêu cầu thanh toán!"}</h3>
+                                    <h3>{ticketReceipt.paymentMethod === "cash" ? "Đã giữ chỗ thành công!" : "Đã tạo yêu cầu thanh toán QR!"}</h3>
 
                                     <p>
                                         Mã vé của bạn:{" "}
@@ -1599,8 +1604,8 @@ export default function UserHome() {
                                             </div>
                                         )}
 
-                                        <div><span>Phương thức:</span><strong>{ticketReceipt.paymentMethod === "cash" ? "Tiền mặt tại quầy lễ tân" : "MoMo QR"}</strong></div>
-                                        <div><span>Thanh toán:</span><strong>{ticketReceipt.paymentMethod === "cash" ? "Chờ thanh toán tại quầy" : "Chờ xác nhận từ MoMo"}</strong></div>
+                                        <div><span>Phương thức:</span><strong>{ticketReceipt.paymentMethod === "cash" ? "Tiền mặt tại quầy lễ tân" : "Chuyển khoản QR Techcombank"}</strong></div>
+                                        <div><span>Thanh toán:</span><strong>{ticketReceipt.paymentMethod === "cash" ? "Chờ thanh toán tại quầy" : "Chờ quản trị viên xác nhận"}</strong></div>
                                         <div className="receipt-total">
                                             <span>
                                                 Tổng thanh toán:
@@ -1615,7 +1620,20 @@ export default function UserHome() {
                                         </div>
                                     </div>
 
-                                    {ticketReceipt.paymentMethod === "momo" && ticketReceipt.paymentUrl && <button className="btn-book-movie" style={{ width: "100%", marginBottom: 10 }} onClick={() => window.location.assign(ticketReceipt.paymentUrl)}>Tiếp tục thanh toán MoMo</button>}
+                                    {ticketReceipt.paymentMethod === "bank_qr" && ticketReceipt.qrCodeUrl && (
+                                        <div style={{ margin: "16px 0", padding: 16, border: "1px solid #e9ddff", borderRadius: 14, background: "#fcfaff", textAlign: "center" }}>
+                                            <h4 style={{ margin: "0 0 10px", color: "#5b21b6" }}>Quét mã QR để chuyển khoản</h4>
+                                            <img src={ticketReceipt.qrCodeUrl} alt="Mã QR chuyển khoản Techcombank" style={{ width: 230, maxWidth: "100%", display: "block", margin: "0 auto", borderRadius: 10 }} />
+                                            <div style={{ textAlign: "left", fontSize: 13, lineHeight: 1.8, marginTop: 10 }}>
+                                                <div>Ngân hàng: <strong>{ticketReceipt.bankName}</strong></div>
+                                                <div>Số tài khoản: <strong>{ticketReceipt.accountNumber}</strong></div>
+                                                <div>Chủ tài khoản: <strong>{ticketReceipt.accountName}</strong></div>
+                                                <div>Số tiền: <strong>{ticketReceipt.total.toLocaleString("vi-VN")} đ</strong></div>
+                                                <div>Nội dung chuyển khoản: <strong style={{ color: "#7c3aed" }}>{ticketReceipt.transferContent}</strong></div>
+                                            </div>
+                                            <p style={{ fontSize: 12, color: "#92400e", margin: "12px 0 0" }}>Sau khi chuyển khoản, vui lòng chờ quản trị viên kiểm tra giao dịch thực tế. Vé chỉ hoàn tất thanh toán sau khi được xác nhận.</p>
+                                        </div>
+                                    )}
                                     <button
                                         className="btn-book-movie"
                                         onClick={() => setSelectedMovie(null)}
@@ -1881,11 +1899,24 @@ export default function UserHome() {
                                                 className="customer-input"
                                             />
 
-                                            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, margin: "10px 0", fontSize: 13 }}>
-                                                <label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="radio" name="paymentMethod" checked={paymentMethod === "momo"} onChange={() => setPaymentMethod("momo")} /> MoMo QR</label>
-                                                <label style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="radio" name="paymentMethod" checked={paymentMethod === "cash"} onChange={() => setPaymentMethod("cash")} /> Tiền mặt tại quầy lễ tân</label>
+                                            <div style={{ margin: "10px 0", padding: 14, borderRadius: 10, background: "#f5f0ff", color: "#5b21b6", fontSize: 13 }}>
+                                                <strong style={{ display: "block", marginBottom: 10 }}>Chọn phương thức thanh toán</strong>
+                                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 }}>
+                                                    <label style={{ display: "flex", alignItems: "center", gap: 9, padding: 12, borderRadius: 9, border: paymentMethod === "bank_qr" ? "2px solid #7c3aed" : "1px solid #ddd2ef", background: paymentMethod === "bank_qr" ? "#ede9fe" : "#fff", cursor: "pointer" }}>
+                                                        <input type="radio" name="paymentMethod" value="bank_qr" checked={paymentMethod === "bank_qr"} onChange={() => setPaymentMethod("bank_qr")} />
+                                                        <span><strong>Chuyển khoản QR</strong><br /><small>Quét QR Techcombank</small></span>
+                                                    </label>
+                                                    <label style={{ display: "flex", alignItems: "center", gap: 9, padding: 12, borderRadius: 9, border: paymentMethod === "cash" ? "2px solid #7c3aed" : "1px solid #ddd2ef", background: paymentMethod === "cash" ? "#ede9fe" : "#fff", cursor: "pointer" }}>
+                                                        <input type="radio" name="paymentMethod" value="cash" checked={paymentMethod === "cash"} onChange={() => setPaymentMethod("cash")} />
+                                                        <span><strong>Tiền mặt tại quầy</strong><br /><small>Thanh toán khi đến rạp</small></span>
+                                                    </label>
+                                                </div>
+                                                <p style={{ margin: "10px 0 0", color: "#6b5b7c" }}>
+                                                    {paymentMethod === "bank_qr"
+                                                        ? "Sau khi đặt vé, hệ thống hiển thị mã QR có sẵn số tiền và nội dung chuyển khoản. Admin sẽ kiểm tra giao dịch và xác nhận thủ công."
+                                                        : "Bạn giữ chỗ trước và thanh toán tiền mặt tại quầy lễ tân. Vé chỉ có hiệu lực sau khi nhân viên xác nhận đã thu tiền."}
+                                                </p>
                                             </div>
-                                            {paymentMethod === "cash" && <p style={{ color: "#9a6700", fontSize: 12, margin: "0 0 10px" }}>Vé sẽ ở trạng thái chờ thanh toán. Vui lòng đến quầy lễ tân để thanh toán và xác nhận vé.</p>}
                                             <div className="checkout-summary">
                                                 <div>
                                                     <small>
