@@ -1,13 +1,14 @@
 import { Bell, Search } from "lucide-react";
 
 const titles = {
-    dashboard: "Tổng quan hệ thống",
+    dashboard: "Trang chủ quản lý",
     movies: "Quản lý phim",
     rooms: "Quản lý phòng chiếu",
     showtimes: "Quản lý suất chiếu",
     seats: "Quản lý ghế",
     products: "Quản lý sản phẩm",
-    payments: "Xác nhận thanh toán QR"
+    payments: "Xác nhận thanh toán QR",
+    tickets: "Danh sách vé đã đặt",
 };
 
 export default function Header({ active }) {

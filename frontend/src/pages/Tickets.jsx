@@ -77,7 +77,6 @@ export default function Tickets() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
                 <div>
                     <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}><Ticket size={22}/> Danh sách vé đã đặt</h2>
-                    <p style={{ margin: "6px 0 0", color: "#716782", fontSize: 13 }}>Admin có thể tra cứu vé, thông tin khách hàng và trạng thái thanh toán.</p>
                 </div>
                 <button type="button" onClick={load} disabled={loading} style={{ border: 0, borderRadius: 9, padding: "10px 14px", background: "#f3e8ff", color: "#6d28d9", fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 7 }}><RefreshCw size={16}/> Làm mới</button>
             </div>
