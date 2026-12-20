@@ -374,6 +374,53 @@ exports.createTicket = async (req, res) => {
     }
 };
 
+
+
+// ============================================
+// DANH SÁCH TẤT CẢ VÉ ĐÃ ĐẶT DÀNH CHO ADMIN
+// ============================================
+exports.getAllTicketsAdmin = async (req, res) => {
+    try {
+        const [rows] = await db.query(
+            `SELECT
+                t.id,
+                t.ticket_code,
+                t.seats,
+                t.combos,
+                t.total,
+                t.status,
+                t.payment_method,
+                t.payment_status,
+                t.payment_order_id,
+                t.payment_trans_id,
+                t.created_at,
+                u.full_name,
+                u.email,
+                s.start_time,
+                s.price,
+                m.title AS movie_title,
+                r.name AS room_name
+             FROM tickets t
+             JOIN users u ON u.id = t.user_id
+             JOIN showtimes s ON s.id = t.showtime_id
+             JOIN movies m ON m.id = s.movie_id
+             JOIN rooms r ON r.id = s.room_id
+             ORDER BY t.created_at DESC`
+        );
+
+        return res.json(rows.map((row) => ({
+            ...row,
+            seats: typeof row.seats === "string" ? JSON.parse(row.seats) : row.seats,
+            combos: typeof row.combos === "string" ? JSON.parse(row.combos) : row.combos
+        })));
+    } catch (error) {
+        console.error("Get all tickets for admin:", error);
+        return res.status(500).json({
+            message: "Không thể tải danh sách vé đã đặt"
+        });
+    }
+};
+
 // ============================================
 // LẤY DANH SÁCH VÉ CỦA USER
 // ============================================

@@ -13,6 +13,7 @@ import Seats from "./pages/Seats";
 import Products from "./pages/Products";
 import UserHome from "./pages/UserHome";
 import Payments from "./pages/Payments";
+import Tickets from "./pages/Tickets";
 import NotificationHost from "./components/NotificationHost";
 
 function AdminRoute({ children }) {
@@ -79,6 +80,8 @@ function AdminLayout() {
                 return <Products />;
             case "payments":
                 return <Payments />;
+            case "tickets":
+                return <Tickets />;
             default:
                 return <Dashboard />;
         }

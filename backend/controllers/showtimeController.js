@@ -14,6 +14,23 @@ const showtimeQuery = `
     JOIN rooms r ON s.room_id = r.id
 `;
 
+
+function getVietnamNowString() {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(new Date());
+
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day} ${values.hour}:${values.minute}:${values.second}`;
+}
+
 function validateShowtime(body) {
     const movieId = Number(body.movie_id);
     const roomId = Number(body.room_id);
@@ -87,6 +104,14 @@ exports.createShowtime = async (req, res) => {
             });
         }
 
+        // Thời gian trong form là giờ Việt Nam (Asia/Ho_Chi_Minh).
+        // So sánh chuỗi DATETIME chuẩn để không phụ thuộc timezone của máy chủ.
+        if (`${data.startTime.length === 16 ? data.startTime + ":00" : data.startTime}` <= getVietnamNowString()) {
+            return res.status(400).json({
+                message: "Không thể tạo hoặc cập nhật suất chiếu trong quá khứ. Vui lòng chọn thời gian trong tương lai."
+            });
+        }
+
         const [result] = await db.query(
             `INSERT INTO showtimes
              (movie_id,room_id,start_time,price)
@@ -121,6 +146,14 @@ exports.updateShowtime = async (req, res) => {
         if (!data) {
             return res.status(400).json({
                 message: "Thông tin suất chiếu không hợp lệ"
+            });
+        }
+
+        // Thời gian trong form là giờ Việt Nam (Asia/Ho_Chi_Minh).
+        // So sánh chuỗi DATETIME chuẩn để không phụ thuộc timezone của máy chủ.
+        if (`${data.startTime.length === 16 ? data.startTime + ":00" : data.startTime}` <= getVietnamNowString()) {
+            return res.status(400).json({
+                message: "Không thể tạo hoặc cập nhật suất chiếu trong quá khứ. Vui lòng chọn thời gian trong tương lai."
             });
         }
 

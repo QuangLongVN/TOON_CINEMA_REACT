@@ -56,6 +56,7 @@ export default function UserHome() {
 
     const [currentUser, setCurrentUser] = useState(getStoredUser);
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+    const [showMyTickets, setShowMyTickets] = useState(false);
     const [accountModal, setAccountModal] = useState("");
     const [profileName, setProfileName] = useState(getStoredUser()?.full_name || "");
     const [currentPassword, setCurrentPassword] = useState("");
@@ -457,6 +458,7 @@ export default function UserHome() {
         setCurrentUser(null);
         setMyTickets([]);
         setTicketLookupResult(null);
+        setShowMyTickets(false);
     }
 
     // ============================================
@@ -781,12 +783,6 @@ export default function UserHome() {
                             Bắp & Nước
                         </a>
 
-                        {currentUser && (
-                            <a href="#my-tickets-section">
-                                Vé của tôi
-                            </a>
-                        )}
-
                         {currentUser ? (
                             <div className="user-account-box" style={{ position: "relative" }}>
                                 <button type="button" className="user-greeting" onClick={() => setAccountMenuOpen(v => !v)} style={{ border: 0, background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
@@ -794,7 +790,7 @@ export default function UserHome() {
                                     <ChevronDown size={15} />
                                 </button>
                                 {accountMenuOpen && <div style={{ position: "absolute", right: 0, top: "calc(100% + 10px)", zIndex: 50, width: 220, background: "white", border: "1px solid #eee5fa", borderRadius: 12, padding: 8, boxShadow: "0 12px 30px rgba(50,30,80,.14)" }}>
-                                    <button type="button" onClick={() => { setAccountMenuOpen(false); document.getElementById("my-tickets-section")?.scrollIntoView({ behavior: "smooth" }); }} style={accountMenuButtonStyle}><Ticket size={16}/> Vé đã đặt</button>
+                                    <button type="button" onClick={() => { setAccountMenuOpen(false); setShowMyTickets(true); window.setTimeout(() => document.getElementById("my-tickets-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }} style={accountMenuButtonStyle}><Ticket size={16}/> Vé đã đặt</button>
                                     <button type="button" onClick={() => { setAccountMenuOpen(false); setProfileName(currentUser.full_name || ""); setAccountModal("profile"); }} style={accountMenuButtonStyle}><UserRound size={16}/> Thông tin khách hàng</button>
                                     <button type="button" onClick={() => { setAccountMenuOpen(false); setAccountModal("password"); }} style={accountMenuButtonStyle}><LockKeyhole size={16}/> Thay đổi mật khẩu</button>
                                     <button type="button" onClick={handleLogout} style={{ ...accountMenuButtonStyle, color: "#dc2626" }}><LogOut size={16}/> Đăng xuất</button>
@@ -962,7 +958,7 @@ export default function UserHome() {
             </section>
 
             {/* VÉ CỦA TÔI */}
-            {currentUser && (
+            {currentUser && showMyTickets && (
                 <section
                     id="my-tickets-section"
                     className="user-section"

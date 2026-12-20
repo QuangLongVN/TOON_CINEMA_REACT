@@ -5,7 +5,8 @@ import {
     CalendarDays,
     Armchair,
     Popcorn,
-    Wallet
+    Wallet,
+    Ticket
 } from "lucide-react";
 
 const menus = [
@@ -15,7 +16,8 @@ const menus = [
     { id: "showtimes", label: "Suất chiếu", icon: CalendarDays },
     { id: "seats", label: "Quản lý ghế", icon: Armchair },
     { id: "products", label: "Sản phẩm", icon: Popcorn },
-    { id: "payments", label: "Xác nhận thanh toán", icon: Wallet }
+    { id: "payments", label: "Xác nhận thanh toán", icon: Wallet },
+    { id: "tickets", label: "Danh sách vé đã đặt", icon: Ticket }
 ];
 
 export default function Sidebar({ active, setActive }) {

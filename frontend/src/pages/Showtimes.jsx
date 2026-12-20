@@ -14,6 +14,21 @@ const emptyForm = {
     price: 75000
 };
 
+function getVietnamNowInputValue() {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(new Date());
+
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+}
+
 function toInputDate(value) {
     if (!value) return "";
 
@@ -75,6 +90,11 @@ export default function Showtimes() {
 
     async function saveShowtime(e) {
         e.preventDefault();
+
+        if (!form.start_time || form.start_time <= getVietnamNowInputValue()) {
+            notify("Thời gian suất chiếu phải lớn hơn thời điểm hiện tại.");
+            return;
+        }
 
         const data = {
             movie_id: Number(form.movie_id),
@@ -237,6 +257,7 @@ export default function Showtimes() {
                             <input
                                 type="datetime-local"
                                 required
+                                min={getVietnamNowInputValue()}
                                 value={form.start_time}
                                 onChange={(e) =>
                                     setForm({
