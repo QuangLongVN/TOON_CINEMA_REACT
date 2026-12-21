@@ -705,6 +705,7 @@ tbody tr:hover {
     color: #29263d;
 }
 
+
 .user-navbar {
     background: white;
     border-bottom: 1px solid #ece8f5;
@@ -1084,10 +1085,25 @@ tbody tr:hover {
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 3px;
-    padding: 6px;
+    padding: 6px 12px;
+    min-height: 29px;
     border-radius: 8px;
     margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background 0.2s ease;
 }
+
+.screen-bar.error {
+    background: linear-gradient(90deg, #fca5a5, #ef4444, #fca5a5);
+    color: white;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+}
+
 
 .user-seat-grid {
     display: grid;

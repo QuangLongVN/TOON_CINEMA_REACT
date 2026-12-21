@@ -84,6 +84,7 @@ exports.bookSeat = async (req, res) => {
         );
 
         res.status(201).json({
+            
             message: "Đặt ghế thành công",
             id: result.insertId
         });
@@ -96,6 +97,7 @@ exports.bookSeat = async (req, res) => {
 
         console.error(error);
         res.status(500).json({
+            
             message: "Lỗi đặt ghế"
         });
     }

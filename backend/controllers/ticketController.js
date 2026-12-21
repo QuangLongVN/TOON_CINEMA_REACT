@@ -2,6 +2,8 @@
 const crypto = require("crypto");
 const db = require("../config/db");
 
+const MAX_SEATS_PER_BOOKING = 3;
+
 function makeTicketCode() {
     return `TC-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
@@ -41,18 +43,21 @@ exports.createTicket = async (req, res) => {
         }
 
         // Kiểm tra dữ liệu cơ bản
+
         if (
             !Number.isInteger(userId) ||
             userId <= 0 ||
             !Number.isInteger(showtimeId) ||
             showtimeId <= 0 ||
             !seats.length ||
+            seats.length > 2 ||
             seats.some((seat) => !/^[A-H](10|[1-9])$/.test(seat)) ||
             !Number.isFinite(total) ||
             total < 0
         ) {
             return res.status(400).json({
-                message: "Thông tin đặt vé không hợp lệ"
+                message: seats.length > 2
+                    ? "Mỗi lần chỉ được đặt tối đa 2 vé!" : "Thông tin đặt vé không hợp lệ"
             });
         }
 

@@ -15,7 +15,8 @@ import {
     LogOut,
     ChevronDown,
     UserRound,
-    LockKeyhole
+    LockKeyhole,
+    AlertCircle
 } from "lucide-react";
 import {
     movieAPI,
@@ -25,6 +26,7 @@ import {
     ticketAPI
 } from "../services/api";
 
+const MAX_SEATS_PER_BOOKING = 3;
 const accountMenuButtonStyle = { width: "100%", display: "flex", alignItems: "center", gap: 9, border: 0, background: "white", padding: "10px 9px", borderRadius: 8, textAlign: "left", cursor: "pointer", color: "#40334f", fontSize: 13 };
 
 function resolveApiBase() {
@@ -88,6 +90,7 @@ export default function UserHome() {
     const [selectedShowtime, setSelectedShowtime] = useState(null);
     const [bookedSeats, setBookedSeats] = useState([]);
     const [selectedSeats, setSelectedSeats] = useState([]);
+    const [seatError, setSeatError] = useState("");
     const [cartProducts, setCartProducts] = useState({});
 
     const [customerName, setCustomerName] = useState(
@@ -101,6 +104,21 @@ export default function UserHome() {
     const [ticketLookupCode, setTicketLookupCode] = useState("");
     const [ticketLookupResult, setTicketLookupResult] = useState(null);
     const [ticketLookupLoading, setTicketLookupLoading] = useState(false);
+
+    // TỰ ĐỘNG ẨN THÔNG BÁO GHẾ KHI BẤM RA NGOÀI SƠ ĐỒ GHẾ
+    useEffect(() => {
+        if (!seatError) return;
+
+        function handleClickOutsideSeat(e) {
+            if (!e.target.closest(".user-seat-grid")) {
+                setSeatError("");
+            }
+        }
+
+        document.addEventListener("mousedown", handleClickOutsideSeat);
+        return () =>
+            document.removeEventListener("mousedown", handleClickOutsideSeat);
+    }, [seatError]);
 
     // ============================================
     // TẢI DỮ LIỆU BAN ĐẦU
@@ -528,6 +546,7 @@ export default function UserHome() {
         setSelectedShowtime(null);
         setBookedSeats([]);
         setSelectedSeats([]);
+        setSeatError("");
         setCartProducts({});
         setTicketReceipt(null);
 
@@ -542,6 +561,7 @@ export default function UserHome() {
     async function handleSelectShowtime(st) {
         setSelectedShowtime(st);
         setSelectedSeats([]);
+        setSeatError("");
 
         try {
             const res = await seatAPI.getBooked(st.id);
@@ -562,17 +582,24 @@ export default function UserHome() {
         }
     }
 
-    // ============================================
-    // CHỌN / BỎ CHỌN GHẾ
-    // ============================================
     function toggleSeat(seatNumber) {
         if (bookedSeats.includes(seatNumber)) return;
 
-        setSelectedSeats((prev) =>
-            prev.includes(seatNumber)
-                ? prev.filter((seat) => seat !== seatNumber)
-                : [...prev, seatNumber]
-        );
+        if (selectedSeats.includes(seatNumber)) {
+            setSeatError("");
+            setSelectedSeats((prev) =>
+                prev.filter((seat) => seat !== seatNumber)
+            );
+            return;
+        }
+
+        if (selectedSeats.length >= 2) {
+            setSeatError("Mỗi lần chỉ được đặt tối đa 2 vé!");
+            return;
+        }
+
+        setSeatError("");
+        setSelectedSeats((prev) => [...prev, seatNumber]);
     }
 
     // ============================================
@@ -966,47 +993,8 @@ export default function UserHome() {
                     <div className="section-head">
                         <div>
                             <h2>Vé của tôi</h2>
-                            <p>
-                                Tra cứu mã vé và xem lại các vé đã
-                                đặt bằng tài khoản này
-                            </p>
                         </div>
                     </div>
-
-                    <form
-                        onSubmit={handleTicketLookup}
-                        style={{
-                            display: "flex",
-                            gap: 10,
-                            flexWrap: "wrap",
-                            marginBottom: 20
-                        }}
-                    >
-                        <input
-                            value={ticketLookupCode}
-                            onChange={(e) =>
-                                setTicketLookupCode(e.target.value)
-                            }
-                            placeholder="Nhập mã vé, ví dụ TC-12AB34CD"
-                            style={{
-                                flex: "1 1 260px",
-                                minWidth: 0,
-                                padding: "13px 15px",
-                                border: "1px solid #e5d9f7",
-                                borderRadius: 12
-                            }}
-                        />
-
-                        <button
-                            className="btn-book-movie"
-                            type="submit"
-                            disabled={ticketLookupLoading}
-                        >
-                            {ticketLookupLoading
-                                ? "Đang kiểm tra..."
-                                : "Kiểm tra vé"}
-                        </button>
-                    </form>
 
                     {ticketLookupResult && (
                         <div
@@ -1717,8 +1705,20 @@ export default function UserHome() {
                                                 )
                                             </h4>
 
-                                            <div className="screen-bar">
-                                                MÀN HÌNH CHIẾU
+                                            <div
+                                                className={`screen-bar ${
+                                                    seatError ? "error" : ""
+                                                }`}
+                                                role={seatError ? "alert" : undefined}
+                                            >
+                                                {seatError ? (
+                                                    <>
+                                                        <AlertCircle size={15} />
+                                                        <span>{seatError}</span>
+                                                    </>
+                                                ) : (
+                                                    "MÀN HÌNH CHIẾU"
+                                                )}
                                             </div>
 
                                             <div className="user-seat-grid">
